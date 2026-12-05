@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>音律浮城 · 悬空三角钢琴 3D 绘本交互</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body class="theme-night">
+    <div id="canvas-root"></div>
+
+    <!-- 节奏判定飘字容器 -->
+    <div id="judge-layer" aria-hidden="true"></div>
+
+    <!-- 纯净模式恢复按钮 -->
+    <button id="btn-restore-ui" class="glass-pill restore-ui-btn hidden" title="显示界面">
+      ✨ 显示界面
+    </button>
+
+    <!-- HUD 主界面 -->
+    <div id="hud">
+      <!-- 左上角：标题 + 节奏控制台 -->
+      <header class="hud-top-left">
+        <div class="title-card glass-panel">
+          <div class="title-row">
+            <span class="title-icon">🎹</span>
+            <div>
+              <h1>音律浮城</h1>
+              <p class="subtitle">悬空三角钢琴 · 3D 绘本节奏交互</p>
+            </div>
+          </div>
+
+          <!-- 模式切换 -->
+          <div class="mode-tabs" role="tablist" aria-label="弹奏模式">
+            <button class="mode-btn active" data-mode="rhythm" title="音符顺琴弦滑落，看准时机按下">
+              🎮 节奏大师
+            </button>
+            <button class="mode-btn" data-mode="guide" title="音符悬停等你按，零压力弹完全曲">
+              🎼 暖光跟弹
+            </button>
+            <button class="mode-btn" data-mode="free" title="鼠标点按或划过琴键，五声音阶防错">
+              🎹 自由弹奏
+            </button>
+            <button class="mode-btn" data-mode="auto" title="幽灵钢琴自动演奏，适合欣赏与录屏">
+              ✨ 自动演奏
+            </button>
+          </div>
+
+          <!-- 曲目与播放控制 -->
+          <div class="song-bar" id="song-bar">
+            <select id="song-select" class="song-select" aria-label="选择曲目">
+              <option value="twinkle">★☆☆ 小星星 · 晨光变奏</option>
+              <option value="canon">★★☆ 卡农 · 云端协奏</option>
+              <option value="ode">★★★ 欢乐颂 · 钢琴圆舞曲</option>
+            </select>
+            <button id="btn-play-toggle" class="play-btn">▶ 开始演奏</button>
+          </div>
+
+          <!-- 自由弹奏子选项 -->
+          <div class="free-bar hidden" id="free-bar">
+            <label class="toggle-chip">
+              <input type="checkbox" id="chk-pentatonic" checked />
+              <span>五声音阶防错（乱按也好听）</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Combo / Fever 记分牌（演奏时显示） -->
+        <div id="combo-panel" class="combo-panel glass-panel hidden">
+          <div class="combo-main">
+            <div class="combo-num" id="combo-num">0</div>
+            <div class="combo-label">COMBO</div>
+          </div>
+          <div class="combo-meta">
+            <div class="score-line">
+              <span>得分</span>
+              <strong id="score-num">0</strong>
+            </div>
+            <div class="fever-badge" id="fever-badge">Lv.0 静谧琴城</div>
+            <div class="progress-track">
+              <div class="progress-fill" id="song-progress"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 右上角：天光 + 音色 + 纯净模式 -->
+      <aside class="hud-top-right">
+        <div class="glass-panel control-group">
+          <button class="icon-pill active" data-sky="night">🌌 月光奏鸣</button>
+          <button class="icon-pill" data-sky="rain">🌧️ 细雨小夜曲</button>
+          <button class="icon-pill" data-sky="sunset">🌇 暮光粉海</button>
+          <button class="icon-pill" data-sky="day">☀️ 晴空晨曲</button>
+        </div>
+
+        <div class="glass-panel control-group hidden" id="settings-group">
+          <button class="icon-pill" id="btn-soft-pedal" title="左踏板：轻柔弱音">🎹 柔音</button>
+          <button class="icon-pill" id="btn-reverb" title="右踏板：延音混响">💫 延音混响</button>
+          <button class="icon-pill" id="btn-outline" title="切换手绘轮廓描边">✏️ 描边</button>
+          <button class="icon-pill" id="btn-hide-ui" title="隐藏 UI 录屏">👁️ 纯净</button>
+        </div>
+      </aside>
+
+      <!-- 底部：视角运镜 + 互动提示 -->
+      <footer class="hud-bottom">
+        <div class="toast-banner glass-pill" id="interact-toast">
+          ✨ 拖拽旋转视角 · 点击琴键或按键盘 A~K 弹奏 · 点击钟楼、白猫、樱花树探索奇观
+        </div>
+
+        <div class="camera-bar glass-panel">
+          <button class="cam-btn active" data-cam="overview">全景巡航</button>
+          <button class="cam-btn" data-cam="play">演奏俯角</button>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
