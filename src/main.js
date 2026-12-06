@@ -675,7 +675,13 @@ if (!renderer) {
   moonRimLight.position.set(-16, 14, -18);
   scene.add(moonRimLight);
 
+  const pianoAccent = new THREE.SpotLight(0xffe7ca, 0, 17, Math.PI / 5, 0.75, 2);
+  pianoAccent.position.set(-4, 6, 7);
+  pianoAccent.target.position.set(0, 0.5, 2);
+  scene.add(pianoAccent, pianoAccent.target);
+
   const lights = {
+    pianoAccent,
     sun: sunLight,
     hemi: hemiLight,
     villageWarm: villageWarmLight,

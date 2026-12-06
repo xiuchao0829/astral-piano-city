@@ -50,17 +50,17 @@ export const SKY_THEMES = {
     rainFactor: 0.0
   },
   snow: {
-    top: new THREE.Color('#52698c'),
-    mid: new THREE.Color('#b9c9da'),
-    bottom: new THREE.Color('#98b1c9'),
-    fog: new THREE.Color('#acbed1'),
+    top: new THREE.Color('#477dc1'),
+    mid: new THREE.Color('#86c3ee'),
+    bottom: new THREE.Color('#639fd0'),
+    fog: new THREE.Color('#bfdded'),
     sunColor: new THREE.Color('#fff2df'),
-    sunIntensity: 1.26,
-    hemiSky: new THREE.Color('#c1dcf5'),
-    hemiGround: new THREE.Color('#8594af'),
-    hemiIntensity: 0.94,
-    cloudMain: new THREE.Color('#afc7da'),
-    cloudShade: new THREE.Color('#839bb7'),
+    sunIntensity: 1.38,
+    hemiSky: new THREE.Color('#d5e9fc'),
+    hemiGround: new THREE.Color('#9db1c9'),
+    hemiIntensity: 0.96,
+    cloudMain: new THREE.Color('#a8cde0'),
+    cloudShade: new THREE.Color('#678cab'),
     lampGlow: 2.15,
     nightFactor: 0,
     snowFactor: 1
@@ -321,7 +321,7 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset', 
   rainLines.visible = false;
   group.add(rainLines);
 
-  const flakeCount = 720;
+  const flakeCount = 960;
   const snowPositions = new Float32Array(flakeCount * 3);
   const flakeOrigins = Array.from({ length: flakeCount }, () => ({
     x: (Math.random() - 0.5) * 28, y: Math.random() * 21,
@@ -331,7 +331,7 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset', 
   const snowAttr = new THREE.BufferAttribute(snowPositions, 3);
   snowGeo.setAttribute('position', snowAttr);
   const snowMat = new THREE.PointsMaterial({
-    size: 0.27, map: createSoftGlowTexture('#fff', 'rgba(255,255,255,0.82)'),
+    size: 0.33, map: createSoftGlowTexture('#fff', 'rgba(255,255,255,0.82)'),
     transparent: true, opacity: 0, depthWrite: false
   });
   const flakes = new THREE.Points(snowGeo, snowMat);
@@ -511,7 +511,10 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset', 
       posAttr.needsUpdate = true;
     }
 
-    if (scene.fog) scene.fog.color.copy(currentTheme.fog);
+    if (scene.fog) {
+      scene.fog.color.copy(currentTheme.fog);
+      scene.fog.density = 0.0105 - 0.0075 * currentTheme.snowFactor;
+    }
     if (lights) {
       lights.sun.color.lerp(target.sunColor, lerpAlpha);
       lights.sun.intensity += (target.sunIntensity - lights.sun.intensity) * lerpAlpha;
@@ -519,11 +522,12 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset', 
       lights.hemi.groundColor.lerp(target.hemiGround, lerpAlpha);
       lights.hemi.intensity += (target.hemiIntensity - lights.hemi.intensity) * lerpAlpha;
 
+      lights.pianoAccent.intensity = 45 * currentTheme.snowFactor;
       if (lights.villageWarm) {
         lights.villageWarm.intensity = (0.45 + Math.max(nf, rf) * 3.6) * (0.94 + Math.sin(elapsed * 2.5) * 0.06);
       }
       if (lights.moonRim) {
-        lights.moonRim.intensity = (nf * 1.45 + rf * 0.75);
+        lights.moonRim.intensity = (nf * 1.45 + rf * 0.75 + currentTheme.snowFactor * 0.65);
       }
     }
 
