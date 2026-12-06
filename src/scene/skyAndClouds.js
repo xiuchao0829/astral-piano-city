@@ -13,23 +13,23 @@ export const SKY_THEMES = {
     hemiSky: new THREE.Color('#f7d5c8'),
     hemiGround: new THREE.Color('#c4a2b4'),
     hemiIntensity: 1.0,
-    cloudMain: new THREE.Color('#fff6ee'),
-    cloudShade: new THREE.Color('#e2c8cf'),
+    cloudMain: new THREE.Color('#c8adc8'),
+    cloudShade: new THREE.Color('#9889ab'),
     lampGlow: 0.95,
     nightFactor: 0.08
   },
   day: {
     top: new THREE.Color('#4fa4e2'),
     mid: new THREE.Color('#a4dbf8'),
-    bottom: new THREE.Color('#fff1d6'),
+    bottom: new THREE.Color('#85c9f2'),
     fog: new THREE.Color('#d2ecfc'),
     sunColor: new THREE.Color('#fff6e5'),
     sunIntensity: 1.62,
     hemiSky: new THREE.Color('#c2e7ff'),
-    hemiGround: new THREE.Color('#f7d8b5'),
+    hemiGround: new THREE.Color('#b4ddf6'),
     hemiIntensity: 0.98,
-    cloudMain: new THREE.Color('#ffffff'),
-    cloudShade: new THREE.Color('#e5effa'),
+    cloudMain: new THREE.Color('#a9d1e7'),
+    cloudShade: new THREE.Color('#81aac8'),
     lampGlow: 0.35,
     nightFactor: 0.0
   },
@@ -48,6 +48,22 @@ export const SKY_THEMES = {
     lampGlow: 2.6,
     nightFactor: 1.0,
     rainFactor: 0.0
+  },
+  snow: {
+    top: new THREE.Color('#52698c'),
+    mid: new THREE.Color('#b9c9da'),
+    bottom: new THREE.Color('#98b1c9'),
+    fog: new THREE.Color('#acbed1'),
+    sunColor: new THREE.Color('#fff2df'),
+    sunIntensity: 1.26,
+    hemiSky: new THREE.Color('#c1dcf5'),
+    hemiGround: new THREE.Color('#8594af'),
+    hemiIntensity: 0.94,
+    cloudMain: new THREE.Color('#afc7da'),
+    cloudShade: new THREE.Color('#839bb7'),
+    lampGlow: 2.15,
+    nightFactor: 0,
+    snowFactor: 1
   },
   rain: {
     top: new THREE.Color('#1d2b40'),
@@ -83,7 +99,7 @@ function createSoftGlowTexture(innerColor, outerColor) {
   return tex;
 }
 
-export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset') {
+export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset', rainSurfaces = []) {
   const group = new THREE.Group();
   scene.add(group);
 
@@ -305,6 +321,39 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset') 
   rainLines.visible = false;
   group.add(rainLines);
 
+  const flakeCount = 720;
+  const snowPositions = new Float32Array(flakeCount * 3);
+  const flakeOrigins = Array.from({ length: flakeCount }, () => ({
+    x: (Math.random() - 0.5) * 28, y: Math.random() * 21,
+    z: (Math.random() - 0.5) * 24, speed: 1.1 + Math.random() * 1.55
+  }));
+  const snowGeo = new THREE.BufferGeometry();
+  const snowAttr = new THREE.BufferAttribute(snowPositions, 3);
+  snowGeo.setAttribute('position', snowAttr);
+  const snowMat = new THREE.PointsMaterial({
+    size: 0.27, map: createSoftGlowTexture('#fff', 'rgba(255,255,255,0.82)'),
+    transparent: true, opacity: 0, depthWrite: false
+  });
+  const flakes = new THREE.Points(snowGeo, snowMat);
+  flakes.visible = false;
+  flakes.frustumCulled = false;
+  group.add(flakes);
+
+  // A few short reflections follow the actual surface hit by a moving rain tip.
+  const glintMap = createSoftGlowTexture('#ffffff', 'rgba(206,237,255,0.38)');
+  const glints = Array.from({ length: 5 }, () => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glintMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    sprite.raycast = () => {};
+    sprite.visible = false;
+    return { sprite, age: 1 };
+  });
+  const rainRay = new THREE.Raycaster();
+  const tip = new THREE.Vector3();
+  const fall = new THREE.Vector3();
+  let glintCooldown = 0;
+
   // 6. 云朵/雨滴涟漪
   const ripples = [];
   const rippleGeo = new THREE.RingGeometry(0.45, 0.72, 32);
@@ -336,6 +385,7 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset') 
     cloudMain: init.cloudMain.clone(),
     cloudShade: init.cloudShade.clone(),
     nightFactor: init.nightFactor ?? 0,
+    snowFactor: init.snowFactor ?? 0,
     rainFactor: init.rainFactor ?? 0
   };
 
@@ -362,6 +412,19 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset') 
     mainCloudMat.color.copy(currentTheme.cloudMain);
     subCloudMat.color.copy(currentTheme.cloudShade);
 
+    currentTheme.snowFactor += ((target.snowFactor || 0) - currentTheme.snowFactor) * lerpAlpha;
+    flakes.visible = currentTheme.snowFactor > 0.02;
+    if (flakes.visible) {
+      snowMat.opacity = 0.94 * currentTheme.snowFactor;
+      for (let i = 0; i < flakeCount; i++) {
+        const f = flakeOrigins[i];
+        snowAttr.setXYZ(i, f.x + Math.sin(elapsed * 0.58 + i) * 0.92 + Math.sin(elapsed * 0.33) * 0.65,
+          15 - (f.y + elapsed * f.speed) % 21,
+          f.z + Math.cos(elapsed * 0.39 + i) * 0.35);
+      }
+      snowAttr.needsUpdate = true;
+    }
+
     const nf = currentTheme.nightFactor;
     const rf = currentTheme.rainFactor;
     // 雨天隐藏月亮与萤火，保留干净诗意的细雨氛围
@@ -376,10 +439,36 @@ export function createSkyAndClouds(scene, gradientMap, initialTheme = 'sunset') 
     // 3D 斜飘细雨丝更新 + 钢琴/云面随机小水花涟漪
     rainMat.opacity = rf * 0.42;
     rainLines.visible = rf > 0.02;
+    glintCooldown -= dt;
+    for (const glint of glints) {
+      glint.age += dt;
+      const t = glint.age / 0.30;
+      glint.sprite.visible = t < 1 && rainLines.visible;
+      if (!glint.sprite.visible) continue;
+      glint.sprite.material.opacity = rf * Math.sin(Math.PI * t) * 0.85;
+      glint.sprite.scale.set(0.24 + 0.24 * t, 0.10 + 0.06 * t, 1);
+    }
     if (rainLines.visible) {
       const rAttr = rainGeo.getAttribute('position');
       for (let i = 0; i < rainCount; i++) {
         const rm = rainMeta[i];
+        if (glintCooldown <= 0 && dt > 0 && Math.abs(rm.x) < 7 && Math.abs(rm.z) < 7 &&
+            rm.y - rm.len > -0.2 && rm.y - rm.len < 9) {
+          tip.set(rm.x - 0.16, rm.y - rm.len, rm.z + 0.08);
+          fall.set(-2.2, -rm.spd, 1);
+          rainRay.far = fall.length() * dt;
+          rainRay.set(tip, fall.normalize());
+          const hit = rainRay.intersectObjects(rainSurfaces, false)[0];
+          if (hit) {
+            const glint = glints.find(entry => entry.age >= 0.30);
+            if (glint) {
+              hit.object.add(glint.sprite);
+              glint.sprite.position.copy(hit.object.worldToLocal(hit.point.addScaledVector(fall, -0.035)));
+              glint.age = 0;
+              glintCooldown = 0.16;
+            }
+          }
+        }
         rm.y -= rm.spd * dt;
         rm.x -= 2.2 * dt;
         rm.z += 1.0 * dt;

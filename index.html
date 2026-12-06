@@ -2,116 +2,230 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>音律浮城 · 悬空三角钢琴 3D 绘本交互</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>星雨钢琴岛</title>
+    <style>
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #17223e;
+        color: #f3f6ff;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: manipulation;
+      }
+      #startup-overlay {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 30;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        background: linear-gradient(160deg, #162244 0%, #263868 55%, #374372 100%);
+        transition: opacity 0.3s ease;
+      }
+      #startup-overlay.ready {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .startup-badge { font-size: 38px; margin-bottom: 10px; }
+      .startup-title { font-size: 20px; font-weight: 800; letter-spacing: 0.06em; margin-bottom: 6px; }
+      .startup-desc { font-size: 12.5px; color: #c5d3f2; margin-bottom: 14px; }
+      #startup-status {
+        font-size: 12px;
+        color: #f3c46b;
+        background: rgba(243, 196, 107, 0.16);
+        border: 1px solid rgba(243, 196, 107, 0.35);
+        border-radius: 999px;
+        padding: 6px 14px;
+      }
+    </style>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body class="theme-night">
-    <div id="canvas-root"></div>
+  <body class="theme-snow">
+    <!-- 静态首屏（JS 执行前即可见，加载就绪后淡出） -->
+    <div id="startup-overlay" aria-busy="true">
+      <div class="startup-badge" aria-hidden="true">🎹</div>
+      <div class="startup-title">星雨钢琴岛</div>
+      <p class="startup-desc">悬空三角钢琴 · 15 首可弹曲目</p>
+      <p id="startup-status" role="status">正在唤醒琴城… 若长时间未响应，请退出重进</p>
+    </div>
 
-    <!-- 节奏判定飘字容器 -->
-    <div id="judge-layer" aria-hidden="true"></div>
+    <!-- 主舞台（支持竖屏与横屏弹琴无缝切换） -->
+    <div id="app-stage">
+      <div id="canvas-root"></div>
 
-    <!-- 纯净模式恢复按钮 -->
-    <button id="btn-restore-ui" class="glass-pill restore-ui-btn hidden" title="显示界面">
-      ✨ 显示界面
-    </button>
-
-    <!-- HUD 主界面 -->
-    <div id="hud">
-      <!-- 左上角：标题 + 节奏控制台 -->
-      <header class="hud-top-left">
-        <div class="title-card glass-panel">
-          <div class="title-row">
-            <span class="title-icon">🎹</span>
-            <div>
-              <h1>音律浮城</h1>
-              <p class="subtitle">悬空三角钢琴 · 3D 绘本节奏交互</p>
-            </div>
+      <!-- WebGL 不可用时的 2D 钢琴降级兜底界面 -->
+      <div id="fallback-stage" class="fallback-stage hidden" aria-label="2D 钢琴模式">
+        <div class="fallback-card glass-panel">
+          <div class="fallback-header">
+            <h2>🎹 星雨钢琴岛 · 轻量钢琴</h2>
+            <p id="fallback-reason">已切换至轻量 2D 钢琴模式，支持全部 15 首曲目弹奏</p>
           </div>
-
-          <!-- 模式切换 -->
-          <div class="mode-tabs" role="tablist" aria-label="弹奏模式">
-            <button class="mode-btn active" data-mode="rhythm" title="音符顺琴弦滑落，看准时机按下">
-              🎮 节奏大师
-            </button>
-            <button class="mode-btn" data-mode="guide" title="音符悬停等你按，零压力弹完全曲">
-              🎼 暖光跟弹
-            </button>
-            <button class="mode-btn" data-mode="free" title="鼠标点按或划过琴键，五声音阶防错">
-              🎹 自由弹奏
-            </button>
-            <button class="mode-btn" data-mode="auto" title="幽灵钢琴自动演奏，适合欣赏与录屏">
-              ✨ 自动演奏
-            </button>
-          </div>
-
-          <!-- 曲目与播放控制 -->
-          <div class="song-bar" id="song-bar">
-            <select id="song-select" class="song-select" aria-label="选择曲目">
-              <option value="twinkle">★☆☆ 小星星 · 晨光变奏</option>
-              <option value="canon">★★☆ 卡农 · 云端协奏</option>
-              <option value="ode">★★★ 欢乐颂 · 钢琴圆舞曲</option>
-            </select>
-            <button id="btn-play-toggle" class="play-btn">▶ 开始演奏</button>
-          </div>
-
-          <!-- 自由弹奏子选项 -->
-          <div class="free-bar hidden" id="free-bar">
-            <label class="toggle-chip">
-              <input type="checkbox" id="chk-pentatonic" checked />
-              <span>五声音阶防错（乱按也好听）</span>
-            </label>
-          </div>
+          <button id="fallback-share" class="cel-btn cel-secondary hidden" type="button">邀好友来弹</button>
+          <p id="fallback-share-status" class="share-status" role="status"></p>
+          <div id="fallback-keys" class="fallback-keys" role="group" aria-label="钢琴白键"></div>
         </div>
+      </div>
 
-        <!-- Combo / Fever 记分牌（演奏时显示） -->
-        <div id="combo-panel" class="combo-panel glass-panel hidden">
-          <div class="combo-main">
-            <div class="combo-num" id="combo-num">0</div>
-            <div class="combo-label">COMBO</div>
+      <!-- 节奏判定飘字容器 -->
+      <div id="judge-layer" aria-hidden="true"></div>
+      <div id="performance-countdown" class="performance-countdown hidden" role="status" aria-label="演奏倒计时"><span id="countdown-digit"></span>
+        <span class="countdown-beats" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+
+      <!-- 极简 HUD -->
+      <div id="hud">
+        <div id="mode-backdrop" class="mode-backdrop hidden" aria-hidden="true"></div>
+        <!-- 顶部单行极简控制栏 -->
+        <header class="hud-top-bar">
+          <div class="mini-bar glass-pill">
+            <select id="song-select" class="song-select" aria-label="选择曲目">
+              <option value="twinkle">★ 小星星</option>
+              <option value="lullaby">★ 摇篮曲</option>
+              <option value="jasmine">★ 茉莉花</option>
+              <option value="mary">★ 玛丽有只小羊羔</option>
+              <option value="london">★ 伦敦桥</option>
+              <option value="jingle">★★ 铃儿响叮当</option>
+              <option value="farewell">★★ 送别</option>
+              <option value="canon">★★ 卡农</option>
+              <option value="alwayswithme">★★ 永远同在</option>
+              <option value="summer">★★ Summer</option>
+              <option value="ode">★★★ 欢乐颂</option>
+              <option value="cancan">★★★ 康康舞曲</option>
+              <option value="rainrun">★★★ 雨巷疾行</option>
+              <option value="clockdance">★★★ 钟楼回旋</option>
+              <option value="starflight">★★★ 流星越海</option>
+            </select>
+
+            <button id="btn-mode-cycle" type="button" class="chip-btn" aria-controls="mode-popover" aria-expanded="false" aria-label="切换弹奏模式">
+              🎮 节奏 ▾
+            </button>
+
+            <button id="exit-free-play" type="button" class="chip-btn hidden">返回全景</button>
+            <span id="playing-song" class="playing-song"></span>
+            <button id="btn-play-toggle" type="button" class="play-btn">▶ 弹奏</button>
           </div>
-          <div class="combo-meta">
-            <div class="score-line">
-              <span>得分</span>
-              <strong id="score-num">0</strong>
-            </div>
-            <div class="fever-badge" id="fever-badge">Lv.0 静谧琴城</div>
+
+          <div id="overview-hint" class="overview-hint glass-pill hidden" role="status">试试点一下钢琴左侧的小屋，给窗户点亮暖灯</div>
+
+          <!-- 轻量模式选择小弹窗 -->
+          <div id="mode-popover" class="mode-popover glass-panel hidden" role="group" aria-label="选择弹奏模式">
+            <button type="button" class="mode-opt active" data-mode="rhythm" aria-pressed="true">
+              <span class="mode-opt-title">🎮 节奏大师</span>
+              <span class="mode-opt-desc">看准时机踩点连击</span>
+            </button>
+            <button type="button" class="mode-opt" data-mode="guide" aria-pressed="false">
+              <span class="mode-opt-title">🎼 暖光跟弹</span>
+              <span class="mode-opt-desc">音符等你按 · 零压力</span>
+            </button>
+            <button type="button" class="mode-opt" data-mode="free" aria-pressed="false">
+              <span class="mode-opt-title">🎹 自由弹奏</span>
+              <span class="mode-opt-desc">随心点按或滑动刮奏</span>
+            </button>
+            <button type="button" class="mode-opt" data-mode="auto" aria-pressed="false">
+              <span class="mode-opt-title">✨ 自动演奏</span>
+              <span class="mode-opt-desc">自动弹奏欣赏全曲</span>
+            </button>
+          </div>
+
+          <!-- 自由模式五声音阶小开关（仅自由模式显示） -->
+          <label class="free-chip glass-pill hidden" id="free-bar">
+            <input type="checkbox" id="chk-pentatonic" checked />
+            <span>五声防错</span>
+          </label>
+
+          <!-- 精简演奏计分胶囊（仅演奏时显示） -->
+          <div id="combo-panel" class="combo-pill glass-pill hidden">
+            <span class="combo-num" id="combo-num">0</span>
+            <span class="combo-tag">COMBO</span>
+            <span class="combo-sep">|</span>
+            <strong class="score-num" id="score-num">0</strong>
             <div class="progress-track">
               <div class="progress-fill" id="song-progress"></div>
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <!-- 右上角：天光 + 音色 + 纯净模式 -->
-      <aside class="hud-top-right">
-        <div class="glass-panel control-group">
-          <button class="icon-pill active" data-sky="night">🌌 月光奏鸣</button>
-          <button class="icon-pill" data-sky="rain">🌧️ 细雨小夜曲</button>
-          <button class="icon-pill" data-sky="sunset">🌇 暮光粉海</button>
-          <button class="icon-pill" data-sky="day">☀️ 晴空晨曲</button>
-        </div>
+        <!-- 轻量浮层提示（默认隐藏，仅互动/结算时短暂出现） -->
+        <div class="toast-banner glass-pill hidden" id="interact-toast" role="status"></div>
 
-        <div class="glass-panel control-group hidden" id="settings-group">
-          <button class="icon-pill" id="btn-soft-pedal" title="左踏板：轻柔弱音">🎹 柔音</button>
-          <button class="icon-pill" id="btn-reverb" title="右踏板：延音混响">💫 延音混响</button>
-          <button class="icon-pill" id="btn-outline" title="切换手绘轮廓描边">✏️ 描边</button>
-          <button class="icon-pill" id="btn-hide-ui" title="隐藏 UI 录屏">👁️ 纯净</button>
-        </div>
-      </aside>
+        <!-- 底部极简一行胶囊：全景巡航 + 横屏弹琴 + 环境切换 -->
+        <footer class="hud-bottom">
+          <div class="camera-bar glass-pill">
+            <button type="button" class="cam-btn active" data-cam="overview">全景巡航</button>
+            <button type="button" class="cam-btn" data-cam="play">横屏弹琴</button>
+            <span class="bar-divider" aria-hidden="true"></span>
+            <button id="open-records" type="button" class="cam-btn">我的记录</button>
+            <button id="btn-sky-cycle" type="button" class="cam-btn sky-btn" title="点击切换环境天光">❄️ 飘雪</button>
+          </div>
+        </footer>
+      </div>
 
-      <!-- 底部：视角运镜 + 互动提示 -->
-      <footer class="hud-bottom">
-        <div class="toast-banner glass-pill" id="interact-toast">
-          ✨ 拖拽旋转视角 · 点击琴键或按键盘 A~K 弹奏 · 点击钟楼、白猫、樱花树探索奇观
-        </div>
+      <div id="records-modal" class="celebrate-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="records-title">
+        <section class="celebrate-card glass-panel records-card">
+          <button type="button" id="close-records" class="celebrate-close" aria-label="关闭记录">✕</button>
+          <h2 id="records-title" class="celebrate-title">我的记录</h2>
+          <select id="record-view" class="song-select" aria-label="记录范围"><option value="">全部演奏历史</option></select>
+          <ol id="record-list"></ol>
+          <p id="record-status" role="status"></p>
+        </section>
+      </div>
+      <!-- 演奏完成庆祝弹窗 -->
+      <div id="celebrate-modal" class="celebrate-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="celebrate-title">
+        <div class="celebrate-card glass-panel">
+          <button id="btn-celebrate-close" type="button" class="celebrate-close" aria-label="关闭">✕</button>
+          <div class="celebrate-top">
+            <div class="celebrate-rank" id="celebrate-rank">SSS</div>
+            <div class="celebrate-heading">
+              <div class="celebrate-song" id="celebrate-song">《小星星 · 晨光变奏》</div>
+              <h2 class="celebrate-title" id="celebrate-title">👑 云端首席钢琴家</h2>
+            </div>
+          </div>
 
-        <div class="camera-bar glass-panel">
-          <button class="cam-btn active" data-cam="overview">全景巡航</button>
-          <button class="cam-btn" data-cam="play">演奏俯角</button>
+          <p class="celebrate-praise" id="celebrate-praise">
+            整座浮空琴城都在为你鼓掌，樱花与星光全为你盛放！✨
+          </p>
+
+          <div class="celebrate-stats">
+            <div class="stat-box">
+              <span class="stat-label">本次得分</span>
+              <strong class="stat-val" id="celebrate-score">0</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">最高连击</span>
+              <strong class="stat-val accent" id="celebrate-combo">0</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">命中率</span>
+              <strong class="stat-val" id="celebrate-acc">100%</strong>
+            </div>
+          </div>
+
+          <p id="personal-best" role="status"></p>
+          <p id="share-status" class="share-status" role="status"></p>
+          <div class="celebrate-actions">
+            <button id="btn-share-result" type="button" class="cel-btn cel-secondary">邀好友来弹</button>
+            <button id="btn-celebrate-replay" type="button" class="cel-btn cel-secondary">🔁 再弹一遍</button>
+            <button id="btn-celebrate-next" type="button" class="cel-btn cel-primary">🎵 弹下一首</button>
+          </div>
         </div>
-      </footer>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port 5175",
     "build": "vite build",
+    "build:minitool": "vite build --config vite.minitool.config.js && node scripts/build-minitool.mjs",
     "preview": "vite preview --port 4175"
   },
   "dependencies": {

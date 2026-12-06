@@ -20,6 +20,58 @@ export function createPianoCity(pianoRoot, gradientMap) {
 
   const P = createCraftPalette(gradientMap);
   const lampBulbs = [];
+  const roofSnow = [];
+  const snowMaterial = new THREE.MeshStandardMaterial({
+    color: '#f7fbff', emissive: '#324559', emissiveIntensity: 0.35, roughness: 0.94, side: THREE.DoubleSide, transparent: true, opacity: 0
+  });
+  snowMaterial.userData.outlineParameters = { visible: false };
+
+  // Sample from the ridge downwards. Vary the melt line and taper the lip into the tiles.
+  function addRoofSnow(roof, sample, columns, phase) {
+    const positions = [];
+    const indices = [];
+    const rows = 6;
+    for (let row = 0; row <= rows; row++) {
+      const v = row / rows;
+      for (let col = 0; col <= columns; col++) {
+        const u = col / columns;
+        const angle = 2 * Math.PI * u + phase;
+        const drift = 0.72 + 0.14 * Math.sin(angle) + 0.09 * Math.cos(3 * angle)
+          + 0.045 * Math.sin(5 * angle);
+        const thickness = (0.018 + 0.028 * Math.sin(Math.PI * v)) * (1 - 0.75 * v ** 4);
+        positions.push(...sample(u, v * drift, thickness));
+        if (row && col) {
+          const i = row * (columns + 1) + col;
+          indices.push(i - columns - 2, i - 1, i, i - columns - 2, i, i - columns - 1);
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const cap = new THREE.Mesh(geometry, snowMaterial);
+    cap.visible = false;
+    cap.receiveShadow = true;
+    roof.add(cap);
+    roofSnow.push(cap);
+  }
+
+  function addSpireSnow(roof) {
+    const { radius, height, radialSegments } = roof.geometry.parameters;
+    addRoofSnow(roof, (u, reach, thickness) => {
+      const segment = u * radialSegments;
+      const step = 2 * Math.PI / radialSegments;
+      const angle = Math.floor(segment) * step;
+      const t = segment % 1;
+      const r = radius * reach;
+      return [
+        r * THREE.MathUtils.lerp(Math.sin(angle), Math.sin(angle + step), t),
+        height * (0.5 - reach) + thickness * radius,
+        r * THREE.MathUtils.lerp(Math.cos(angle), Math.cos(angle + step), t)
+      ];
+    }, radialSegments * 8, height * 3);
+  }
 
   // 辅助：精致复古铁艺落地灯笼路灯
   function createLanternLamp(x, y, z, scale = 1, rotY = 0) {
@@ -81,6 +133,11 @@ export function createPianoCity(pianoRoot, gradientMap) {
       slope.rotation.z = -side * slopeAng;
       slope.castShadow = true;
       rg.add(slope);
+      addRoofSnow(slope, (u, reach, thickness) => [
+        side * slopeLen * (reach - 0.5),
+        0.046 + thickness,
+        overDepth * (u - 0.5) * (0.97 + 0.02 * Math.sin(reach * 7))
+      ], 24, width + side);
 
       // 前后两道深木博风板（明确错出屋顶板外侧 0.022，彻底杜绝屋檐 Z-fighting 闪烁！）
       [-1, 1].forEach((endDir) => {
@@ -103,7 +160,6 @@ export function createPianoCity(pianoRoot, gradientMap) {
     ridge.rotation.x = Math.PI / 2;
     ridge.position.set(0, ridgeH + 0.05, 0);
     rg.add(ridge);
-
     return rg;
   }
 
@@ -111,7 +167,7 @@ export function createPianoCity(pianoRoot, gradientMap) {
   // 1. 琴键最左端「童话精品红瓦驿站小屋」（阁楼圆窗 + 条纹雨棚 + 老虎窗 + 音符招牌 + 花盆）
   // =========================================================================
   const leftHut = new THREE.Group();
-  leftHut.position.set(-5.78, 0.62, 3.65);
+  leftHut.position.set(-6.45, 0.62, 2.60);
   leftHut.rotation.y = 0.16;
   leftHut.userData.interactId = 'hut';
   cityGroup.add(leftHut);
@@ -152,9 +208,32 @@ export function createPianoCity(pianoRoot, gradientMap) {
   dRoof.rotation.y = Math.PI / 4;
   const dWin = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.18), P.windowGlowMat);
   dWin.position.set(0, 0, 0.135);
+  addSpireSnow(dRoof);
   dormer.add(dBody, dRoof, dWin);
 
   leftHut.add(hutBase, hutWall, hBeam, hSkirt, hutRoof, hutChim, hutChimCap, dormer);
+
+  const haloCanvas = document.createElement('canvas');
+  haloCanvas.width = haloCanvas.height = 64;
+  const haloContext = haloCanvas.getContext('2d');
+  const haloGradient = haloContext.createRadialGradient(32, 32, 0, 32, 32, 32);
+  haloGradient.addColorStop(0, 'rgba(255,235,171,0.95)');
+  haloGradient.addColorStop(0.32, 'rgba(255,186,93,0.48)');
+  haloGradient.addColorStop(1, 'rgba(255,161,70,0)');
+  haloContext.fillStyle = haloGradient;
+  haloContext.fillRect(0, 0, 64, 64);
+  const rainLampHalo = new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(haloCanvas), transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  function addRainHalo(parent, position, size, offsetZ) {
+    const halo = new THREE.Sprite(rainLampHalo);
+    halo.position.copy(position);
+    halo.position.z += offsetZ;
+    halo.scale.set(size, size, 1);
+    halo.raycast = () => {};
+    parent.add(halo);
+  }
 
   // 正面山墙：暖金发光阁楼圆窗（带木框与十字窗棂）
   const atticGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.04, 16), P.windowGlowMat);
@@ -166,6 +245,7 @@ export function createPianoCity(pianoRoot, gradientMap) {
   atticCrossV.position.set(0, 1.25, 0.465);
   const atticCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.022, 0.03), P.timberMat);
   atticCrossH.position.set(0, 1.25, 0.465);
+  addRainHalo(leftHut, atticGlass.position, 0.88, 0.04);
   leftHut.add(atticGlass, atticRim, atticCrossV, atticCrossH);
 
   // 精致木门 + 金门把 + 红白条纹帆布咖啡屋小雨棚 + 门前两盆小花盆
@@ -221,14 +301,17 @@ export function createPianoCity(pianoRoot, gradientMap) {
   signNote.position.set(0.68, 0.82, 0.365);
   leftHut.add(hSideWin, signArm, signBoard, signNote);
 
-  // 连接最左侧白键的石阶
+  // 石阶朝外接到驿站平台，避开最左侧琴键。
   for (let s = 0; s < 3; s++) {
     const step = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.16), P.stoneMat);
-    step.position.set(0.68 + s * 0.14, 0.08 - s * 0.06, 0.38);
+    step.position.set(-0.17, 0.10 - s * 0.04, 0.69 + s * 0.12);
     leftHut.add(step);
   }
-  createLanternLamp(-6.38, 0.68, 4.18, 0.68, 0);
-  createLanternLamp(-5.08, 0.68, 4.18, 0.68, 0);
+  const hutLanding = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.2, 2.16), P.stoneDarkMat);
+  hutLanding.position.set(-6.23, 0.52, 2.76);
+  cityGroup.add(hutLanding);
+  createLanternLamp(-7.02, 0.62, 3.32, 0.68, 0);
+  createLanternLamp(-5.72, 0.62, 3.32, 0.68, 0);
 
   // =========================================================================
   // 2. 跨越琴腹的「金色悬索琴弦大桥」（温暖木纹桥面 + 双金塔 + 悬链拉索）
@@ -305,6 +388,7 @@ export function createPianoCity(pianoRoot, gradientMap) {
     // 前置暖光车灯 + 点击加速时亮起的暖金探照光束锥！
     const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), P.windowGlowMat);
     headlight.position.set(0, 0.24, 0.38);
+    addRainHalo(loco, headlight.position, 0.58, 0.055);
     const beamMat = new THREE.MeshBasicMaterial({
       color: '#ffe599',
       transparent: true,
@@ -587,6 +671,7 @@ export function createPianoCity(pianoRoot, gradientMap) {
   }
   const gzFinial = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), P.goldMat);
   gzFinial.position.y = 2.88;
+  addSpireSnow(gzRoof);
   gazeboGroup.add(gzEave, gzRoof, gzFinial);
 
   // 中心转盘 + 手办级精雕「浪漫双人圆舞曲」小恋人（面对面华尔兹舞姿！）
@@ -990,6 +1075,7 @@ export function createPianoCity(pianoRoot, gradientMap) {
   finialBall.position.y = 5.05;
   const vane = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.03), P.goldMat);
   vane.position.y = 5.38;
+  addSpireSnow(towerRoof);
   clockGroup.add(towerRoof, finialPole, finialBall, vane);
 
   // =========================================================================
@@ -1374,7 +1460,10 @@ export function createPianoCity(pianoRoot, gradientMap) {
     feverLevel = level;
   }
 
-  function update(dt, elapsed, lampTargetGlow = 0.6) {
+  function update(dt, elapsed, lampTargetGlow = 0.6, rainFactor = 0, snowFactor = 0) {
+    snowMaterial.opacity += (snowFactor - snowMaterial.opacity) * Math.min(1, dt * 3);
+    for (const cap of roofSnow) cap.visible = snowMaterial.opacity > 0.015;
+    rainLampHalo.opacity += (0.85 * rainFactor - rainLampHalo.opacity) * Math.min(1, dt * 3);
     clockSpinBoost = Math.max(0, clockSpinBoost - dt * 0.45);
     clockHandMin.rotation.z = -(elapsed * 0.35 + clockSpinBoost * 16);
     clockHandHour.rotation.z = -(elapsed * 0.08 + clockSpinBoost * 3.5);
@@ -1436,7 +1525,7 @@ export function createPianoCity(pianoRoot, gradientMap) {
     // 悬索桥复古蒸汽小火车沿桥拱弧线优雅往返行驶 + 喷吐白烟 + 暖金车头探照光束！
     trainBoost = Math.max(0, trainBoost - dt * 0.32);
     if (trainCars[0].userData.beamMat) {
-      trainCars[0].userData.beamMat.opacity = 0.14 + trainBoost * 0.48;
+      trainCars[0].userData.beamMat.opacity = 0.14 + rainLampHalo.opacity * 0.09 + trainBoost * 0.48;
     }
     const trainSpeed = 0.085 + trainBoost * 0.26 + feverLevel * 0.035;
     trainT += dt * trainSpeed * trainDir;

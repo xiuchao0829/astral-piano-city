@@ -3,29 +3,24 @@
  * 零外部音频文件依赖，支持暖心钢琴 / 梦幻八音盒 / 空灵竖琴 + 混响踏板
  */
 
-// 14 个白键（C4 - B5）频率表
+// 10 个大号白键（C4 - E5）频率表（去掉右侧 4 键，避免手机误触）
 export const WHITE_KEYS = [
-  { index: 0, note: 'C4', freq: 261.63, keyLabel: 'A', code: 'KeyA' },
-  { index: 1, note: 'D4', freq: 293.66, keyLabel: 'S', code: 'KeyS' },
-  { index: 2, note: 'E4', freq: 329.63, keyLabel: 'D', code: 'KeyD' },
-  { index: 3, note: 'F4', freq: 349.23, keyLabel: 'F', code: 'KeyF' },
-  { index: 4, note: 'G4', freq: 392.00, keyLabel: 'G', code: 'KeyG' },
-  { index: 5, note: 'A4', freq: 440.00, keyLabel: 'H', code: 'KeyH' },
-  { index: 6, note: 'B4', freq: 493.88, keyLabel: 'J', code: 'KeyJ' },
-  { index: 7, note: 'C5', freq: 523.25, keyLabel: 'K', code: 'KeyK' },
-  { index: 8, note: 'D5', freq: 587.33, keyLabel: 'L', code: 'KeyL' },
-  { index: 9, note: 'E5', freq: 659.25, keyLabel: ';', code: 'Semicolon' },
-  { index: 10, note: 'F5', freq: 698.46, keyLabel: '', code: '' },
-  { index: 11, note: 'G5', freq: 783.99, keyLabel: '', code: '' },
-  { index: 12, note: 'A5', freq: 880.00, keyLabel: '', code: '' },
-  { index: 13, note: 'B5', freq: 987.77, keyLabel: '', code: '' }
+  { index: 0, note: 'C4', freq: 261.63, code: 'KeyA' },
+  { index: 1, note: 'D4', freq: 293.66, code: 'KeyS' },
+  { index: 2, note: 'E4', freq: 329.63, code: 'KeyD' },
+  { index: 3, note: 'F4', freq: 349.23, code: 'KeyF' },
+  { index: 4, note: 'G4', freq: 392.00, code: 'KeyG' },
+  { index: 5, note: 'A4', freq: 440.00, code: 'KeyH' },
+  { index: 6, note: 'B4', freq: 493.88, code: 'KeyJ' },
+  { index: 7, note: 'C5', freq: 523.25, code: 'KeyK' },
+  { index: 8, note: 'D5', freq: 587.33, code: 'KeyL' },
+  { index: 9, note: 'E5', freq: 659.25, code: 'Semicolon' }
 ];
 
 // 自由模式“五声音阶防错”映射表（无论点哪个白键都落入 C 大调治愈五声音阶）
 const PENTATONIC_FREQS = [
   261.63, 293.66, 329.63, 392.00, 440.00,
-  523.25, 587.33, 659.25, 783.99, 880.00,
-  1046.50, 1174.66, 1318.51, 1567.98
+  523.25, 587.33, 659.25, 783.99, 880.00
 ];
 
 export class AudioEngine {
@@ -262,6 +257,11 @@ export class AudioEngine {
     } else if (id === 'waterfall') {
       [261.63, 329.63, 392, 493.88, 587.33, 783.99].forEach((f, i) => {
         setTimeout(() => this.playNote(f, 0.48), i * 55);
+      });
+    } else if (id === 'celebrate') {
+      // 温暖华丽的庆祝大调琶音（C5 -> E5 -> G5 -> B5 -> C6）
+      [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((f, i) => {
+        setTimeout(() => this.playNote(f, i === 4 ? 0.85 : 0.62), i * 95);
       });
     } else {
       this.playNote(523.25, 0.55);

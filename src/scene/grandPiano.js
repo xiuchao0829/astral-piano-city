@@ -21,33 +21,6 @@ export function createGrandPianoShape(inset = 0) {
   return s;
 }
 
-function createKeyLabelTexture(label) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 128, 128);
-  if (!label) return new THREE.CanvasTexture(canvas);
-
-  ctx.fillStyle = 'rgba(222, 182, 118, 0.25)';
-  ctx.beginPath();
-  ctx.arc(64, 64, 42, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(156, 112, 62, 0.52)';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  ctx.fillStyle = '#4e3c30';
-  ctx.font = '800 52px "PingFang SC", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, 64, 67);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 /**
  * 绘制精致的绘本五线谱书页贴图
@@ -188,17 +161,15 @@ export function createGrandPiano(scene, gradientMap) {
   nameGold.position.set(0, 0.58, 2.92);
   root.add(nameboard, nameGold);
 
-  // 5. 14 枚大号白键 + 判定环 + 键盘标 + 14 条金色琴弦
+  // 5. 10 枚宽大白键（去掉右侧 4 键与字母标，手机不易误触）+ 判定环 + 10 条金色琴弦
   const whiteKeys = [];
   const strings = [];
-  const keyStep = 0.81;
+  const keyStep = 1.12;
   const startX = -((WHITE_KEYS.length - 1) * keyStep) / 2;
 
-  const whiteKeyGeo = new THREE.BoxGeometry(0.75, 0.26, 2.42);
-  const haloGeo = new THREE.RingGeometry(0.24, 0.4, 28);
+  const whiteKeyGeo = new THREE.BoxGeometry(1.04, 0.26, 2.42);
+  const haloGeo = new THREE.RingGeometry(0.3, 0.48, 28);
   haloGeo.rotateX(-Math.PI / 2);
-  const labelGeo = new THREE.PlaneGeometry(0.52, 0.52);
-  labelGeo.rotateX(-Math.PI / 2);
   const pinGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.14, 8);
 
   WHITE_KEYS.forEach((wk, i) => {
@@ -215,20 +186,6 @@ export function createGrandPiano(scene, gradientMap) {
     mesh.userData.keyIndex = i;
     mesh.userData.isWhiteKey = true;
     pivot.add(mesh);
-
-    if (wk.keyLabel) {
-      const lblMat = new THREE.MeshBasicMaterial({
-        map: createKeyLabelTexture(wk.keyLabel),
-        transparent: true,
-        depthWrite: false
-      });
-      lblMat.userData.outlineParameters = { visible: false };
-      const lblMesh = new THREE.Mesh(labelGeo, lblMat);
-      lblMesh.position.set(0, 0.136, 1.96);
-      lblMesh.userData.keyIndex = i;
-      lblMesh.userData.isWhiteKey = true;
-      pivot.add(lblMesh);
-    }
 
     const haloMat = new THREE.MeshBasicMaterial({
       color: '#f7c24e',
@@ -279,11 +236,11 @@ export function createGrandPiano(scene, gradientMap) {
     });
   });
 
-  // 6. 10 枚黑键
+  // 6. 7 枚黑键（对应 C4..E5 音域）
   const blackKeys = [];
-  const blackKeyGeo = new THREE.BoxGeometry(0.46, 0.28, 1.45);
-  const blackKeySemitoneOffsets = [0, 1, 3, 4, 5, 7, 8, 10, 11, 12];
-  const blackFreqs = [277.18, 311.13, 369.99, 415.3, 466.16, 554.37, 622.25, 739.99, 830.61, 932.33];
+  const blackKeyGeo = new THREE.BoxGeometry(0.58, 0.28, 1.45);
+  const blackKeySemitoneOffsets = [0, 1, 3, 4, 5, 7, 8];
+  const blackFreqs = [277.18, 311.13, 369.99, 415.3, 466.16, 554.37, 622.25];
 
   blackKeySemitoneOffsets.forEach((whiteLeftIdx, idx) => {
     const bx = startX + (whiteLeftIdx + 0.5) * keyStep;
@@ -339,6 +296,27 @@ export function createGrandPiano(scene, gradientMap) {
   lidMesh.castShadow = true;
   lidHinge.add(lidMesh);
 
+  // Wind-shaped drifts on the lid lip and the two cheek blocks, clear of the keys.
+  const powder = makeToonMat('#eef7ff', gradientMap, { transparent: true, depthWrite: false });
+  powder.userData.outlineParameters = { visible: false };
+  const snowCap = new THREE.SphereGeometry(1, 16, 8);
+  const snowBanks = [];
+  function addSnowBank(parent, x, y, z, width, height, depth) {
+    const bank = new THREE.Mesh(snowCap, powder);
+    bank.position.set(x, y, z);
+    bank.scale.set(width, height, depth);
+    bank.raycast = () => {};
+    parent.add(bank);
+    snowBanks.push(bank);
+  }
+  for (const x of [-6.05, 6.05]) {
+    addSnowBank(root, x, 0.59, 4.32, 0.23, 0.13, 1.41);
+  }
+  for (let i = 0; i < 9; i++) {
+    addSnowBank(lidHinge, 0.78 + i * 1.26, 0.245, 2.93 - 0.09 * Math.cos(i),
+      0.76, 0.12 + 0.05 * Math.cos(i * 1.7), 0.26 + 0.09 * Math.sin(i));
+  }
+
   // 琴盖内壁四档天光专属高级丝绒星河配色（彻底告别发灰发脏，随天光丝滑过渡！）
   const LID_THEMES = {
     night: {
@@ -354,6 +332,13 @@ export function createGrandPiano(scene, gradientMap) {
       high: new THREE.Color('#101e30'),
       riverA: new THREE.Color('#6fa6c9'),
       riverB: new THREE.Color('#d8ecfa')
+    },
+    snow: {
+      low: new THREE.Color('#6989ad'),
+      mid: new THREE.Color('#445779'),
+      high: new THREE.Color('#283b58'),
+      riverA: new THREE.Color('#b4dce7'),
+      riverB: new THREE.Color('#f4def1')
     },
     sunset: {
       low: new THREE.Color('#e0986c'),
@@ -375,13 +360,13 @@ export function createGrandPiano(scene, gradientMap) {
     uTime: { value: 0 },
     uPulse: { value: 0 },
     uFever: { value: 0 },
-    uLow: { value: LID_THEMES.night.low.clone() },
-    uMid: { value: LID_THEMES.night.mid.clone() },
-    uHigh: { value: LID_THEMES.night.high.clone() },
-    uRiverA: { value: LID_THEMES.night.riverA.clone() },
-    uRiverB: { value: LID_THEMES.night.riverB.clone() }
+    uLow: { value: LID_THEMES.snow.low.clone() },
+    uMid: { value: LID_THEMES.snow.mid.clone() },
+    uHigh: { value: LID_THEMES.snow.high.clone() },
+    uRiverA: { value: LID_THEMES.snow.riverA.clone() },
+    uRiverB: { value: LID_THEMES.snow.riverB.clone() }
   };
-  let targetLidTheme = 'night';
+  let targetLidTheme = 'snow';
   const innerLidShape = createGrandPianoShape(0.2);
   const innerLidPts = innerLidShape.getPoints(48).map((p) => new THREE.Vector2(p.x + 5.9, p.y));
   const lidSkyGeo = new THREE.ShapeGeometry(new THREE.Shape(innerLidPts), 40);
@@ -767,6 +752,8 @@ export function createGrandPiano(scene, gradientMap) {
 
     const lt = LID_THEMES[targetLidTheme] || LID_THEMES.night;
     const tLerp = Math.min(1, dt * 3.0);
+    powder.opacity += ((targetLidTheme === 'snow' ? 1 : 0) - powder.opacity) * tLerp;
+    for (const bank of snowBanks) bank.visible = powder.opacity > 0.015;
     lidUniforms.uLow.value.lerp(lt.low, tLerp);
     lidUniforms.uMid.value.lerp(lt.mid, tLerp);
     lidUniforms.uHigh.value.lerp(lt.high, tLerp);
@@ -856,6 +843,7 @@ export function createGrandPiano(scene, gradientMap) {
 
   return {
     root,
+    rainSurfaces: [lidMesh, ...whiteKeys.map(key => key.mesh), ...blackKeys.map(key => key.mesh)],
     whiteKeys,
     blackKeys,
     strings,
